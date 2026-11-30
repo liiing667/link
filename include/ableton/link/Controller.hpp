@@ -479,10 +479,12 @@ protected:
                     mSessionState.arrangementTimeline, mSessionState.startStopState)))
           {
             std::lock_guard<std::mutex> startStopStateLock(mSessionStateGuard);
-            clientState.startStopState =
-              detail::mapStartStopStateFromSessionToClient(mSessionState.startStopState,
-                                                           mSessionState.timeline,
-                                                           mSessionState.ghostXForm);
+            const auto sessionClientSss = detail::mapStartStopStateFromSessionToClient(
+              mSessionState.startStopState,
+              mSessionState.timeline,
+              mSessionState.ghostXForm);
+            clientState.startStopState = detail::selectPreferredStartStopState(
+              clientState.startStopState, sessionClientSss);
           }
 
           if (mClientState.isArrangementValid(clientState)
@@ -535,8 +537,19 @@ protected:
     // Transport propagation is asymmetric: a start-stop-only peer must NOT change the
     // transport of a peer that has arrangement sync enabled. Start-stop from arrangement
     // propagates to start stop only peers.
+
+    // Map the incoming session startStopState to the client frame so we can
+    // compare its timestamp against the local client state. This prevents a
+    // late peer message from overwriting a more recent local stop.
+    const auto peerClientSss = detail::mapStartStopStateFromSessionToClient(
+      startStopState, mSessionState.timeline, mSessionState.ghostXForm);
+    const auto isPreferredOverClient =
+      detail::selectPreferredStartStopState(mClientState.get().startStopState, peerClientSss)
+      == peerClientSss;
+
     const auto adoptStartStopToClient =
-      (isNewStartStopState
+      isPreferredOverClient
+      && (isNewStartStopState
        || (isCurrentStartStopState && arrangementTimeline
            && arrangementTimeline->timestamp == startStopState.timestamp))
       && mStartStopSyncEnabled
@@ -571,8 +584,7 @@ protected:
         {
           if (adoptStartStopToClient)
           {
-            clientState.startStopState = detail::mapStartStopStateFromSessionToClient(
-              startStopState, mSessionState.timeline, mSessionState.ghostXForm);
+            clientState.startStopState = peerClientSss;
           }
           if (isNewArrangementTimeline && mArrangementSyncEnabled)
           {

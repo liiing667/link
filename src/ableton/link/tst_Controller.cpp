@@ -960,5 +960,102 @@ TEST_CASE("ArrangementMessageDoesNotAdoptStaleStartStop")
   CHECK(controller.clientState().startStopState.isPlaying);
 }
 
+
+TEST_CASE("LatePeerPlayingStateDoesNotOverrideLocalStop")
+{
+  using namespace std::chrono;
+
+  auto clock = MockClock{};
+  ObservableController controller(
+    Tempo{120.0}, [](std::size_t) {}, [](Tempo) {}, [](bool) {}, clock);
+  clock.advance(microseconds{1});
+
+  controller.enable(true);
+  controller.enableStartStopSync(true);
+
+  // Step 1: Start playing
+  const auto playTimestamp = clock.micros();
+  controller.setClientState(
+    IncomingClientState{std::optional<Timeline>{Timeline{Tempo{120.}, Beats{0.}, playTimestamp}},
+                        std::optional<ClientStartStopState>{
+                          ClientStartStopState{true, playTimestamp, playTimestamp}},
+                        {},
+                        playTimestamp});
+
+  REQUIRE(controller.clientState().startStopState.isPlaying);
+
+  // Step 2: Commit a new tempo while playing
+  clock.advance(milliseconds{500});
+  const auto tempoChangeTimestamp = clock.micros();
+  controller.setClientState(
+    IncomingClientState{std::optional<Timeline>{
+                          Timeline{Tempo{140.}, Beats{0.}, tempoChangeTimestamp}},
+                        {},
+                        {},
+                        tempoChangeTimestamp});
+
+  REQUIRE(Tempo{140.} == controller.clientState().timeline.tempo);
+  REQUIRE(controller.clientState().startStopState.isPlaying);
+
+  // Step 3: Stop
+  clock.advance(milliseconds{500});
+  const auto stopTimestamp = clock.micros();
+  controller.setClientState(
+    IncomingClientState{std::optional<Timeline>{},
+                        std::optional<ClientStartStopState>{
+                          ClientStartStopState{false, stopTimestamp, stopTimestamp}},
+                        {},
+                        stopTimestamp});
+
+  REQUIRE(!controller.clientState().startStopState.isPlaying);
+
+  // Remember the timeline state just after stop for later comparison
+  const auto beatOriginAfterStop = controller.clientState().timeline.beatOrigin;
+
+  // Step 4: Simulate a late peer message with playing state.
+  // The peer timestamp sits between the last playing session timestamp and the
+  // local stop — newer than the session's previous state (so isNewStartStopState
+  // is true) but older than the local client stop (which should take precedence).
+  // Reconstruct the playing timestamp: session timestamp before stop minus 2 us.
+  const auto peerGhostTimestamp =
+    controller.sessionState().startStopState.timestamp - microseconds{2};
+  controller.handleStartStopStateFromSession(
+    controller.sessionId(),
+    StartStopState{true, Beats{0.}, peerGhostTimestamp},
+    std::nullopt);
+
+  // The client must still be stopped — the late peer must not re-light the metronome.
+  CHECK(!controller.clientState().startStopState.isPlaying);
+
+  // Step 5: Restart with new timeline and playing state.
+  clock.advance(milliseconds{500});
+  const auto restartTimestamp = clock.micros();
+  const auto restartTimeline =
+    Timeline{Tempo{120.}, Beats{10.}, restartTimestamp};
+  controller.setClientState(
+    IncomingClientState{std::optional<Timeline>{restartTimeline},
+                        std::optional<ClientStartStopState>{
+                          ClientStartStopState{true, restartTimestamp, restartTimestamp}},
+                        {},
+                        restartTimestamp});
+
+  REQUIRE(controller.clientState().startStopState.isPlaying);
+
+  // The time anchor must reflect the most recent commit, not stale data
+  // from the late peer or from before the restart.
+  const auto finalTimeline = controller.clientState().timeline;
+  CHECK(finalTimeline.tempo == Tempo{120.});
+  // The beat at restart time should be the requested beat (10), and continuity
+  // with the pre-restart timeline must be preserved.
+  const auto beatAtRestart = finalTimeline.toBeats(restartTimestamp);
+  CHECK(beatAtRestart.floating() == Approx(10.0).margin(1e-6));
+  // The timeOrigin must point to beat 0 of the session timeline,
+  // not to a stale anchor from the late peer message.
+  const auto hostBeatZero =
+    controller.sessionState().ghostXForm.ghostToHost(
+      controller.sessionState().timeline.fromBeats(Beats{0.}));
+  CHECK(finalTimeline.timeOrigin == hostBeatZero);
+}
+
 } // namespace link
 } // namespace ableton
