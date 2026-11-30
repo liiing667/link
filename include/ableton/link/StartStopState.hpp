@@ -130,9 +130,12 @@ struct ApiStartStopState
 {
   ApiStartStopState() = default;
 
-  ApiStartStopState(const bool aIsPlaying, const std::chrono::microseconds aTime)
+  ApiStartStopState(const bool aIsPlaying,
+                    const std::chrono::microseconds aTime,
+                    const std::chrono::microseconds aTimestamp = std::chrono::microseconds{0})
     : isPlaying(aIsPlaying)
     , time(aTime)
+    , timestamp(aTimestamp == std::chrono::microseconds{0} ? aTime : aTimestamp)
   {
   }
 
@@ -147,7 +150,10 @@ struct ApiStartStopState
   }
 
   bool isPlaying{false};
+
   std::chrono::microseconds time{0};
+
+  std::chrono::microseconds timestamp{0};
 };
 } // namespace link
 } // namespace ableton

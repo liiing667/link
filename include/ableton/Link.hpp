@@ -393,10 +393,24 @@ public:
 
     /*! @brief: Get the time at which a transport start/stop occurs.
      *
-     *  This is the raw time at which the start/stop command is executed, with the same
-     *  semantics for start/stop and arrangement synchronization.
+     *  For a quantized start this is the quantized launch time that
+     *  falls on a beat-group (quantum) boundary. For a non-quantized
+     *  start it is the raw command time.
+     *  Use commandTime() to read the original command time.
      */
     std::chrono::microseconds timeForIsPlaying() const;
+
+    /*! @brief: Get the original start/stop command time.
+     *
+     *  When a quantized start advances timeForIsPlaying() to a quantum
+     *  boundary, this method still returns the moment the user originally
+     *  issued the command. For non-quantized starts it equals
+     *  timeForIsPlaying().
+     *
+     *  This value is also shared with other participants so they can
+     *  read the raw request time.
+     */
+    std::chrono::microseconds commandTime() const;
 
     /*! @brief: Get the time at which arrangement transport actually starts.
      *

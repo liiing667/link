@@ -39,7 +39,7 @@ inline typename BasicLink<Clock>::SessionState toSessionState(
       : link::OptionalApiArrangementTimeline{};
   return {{state.timeline,
            state.timelineSessionId,
-           {state.startStopState.isPlaying, state.startStopState.time},
+           {state.startStopState.isPlaying, state.startStopState.time, state.startStopState.timestamp},
            arrangementTimeline},
           isConnected,
           isArrangementSyncEnabled};
@@ -55,10 +55,13 @@ inline link::IncomingClientState toIncomingClientState(
                           ? link::OptionalTimeline{state.timeline}
                           : link::OptionalTimeline{};
   const auto startStopChanged = originalState.startStopState != state.startStopState;
+  const auto startStopTimestamp = state.startStopState.timestamp != std::chrono::microseconds{0}
+                                  ? state.startStopState.timestamp
+                                  : timestamp;
   const auto startStopState =
     startStopChanged ? link::OptionalClientStartStopState{{state.startStopState.isPlaying,
                                                            state.startStopState.time,
-                                                           timestamp}}
+                                                           startStopTimestamp}}
                      : link::OptionalClientStartStopState{};
   const auto arrangementChanged =
     originalState.arrangementTimeline != state.arrangementTimeline;
@@ -326,6 +329,7 @@ template <typename Clock>
 inline void BasicLink<Clock>::SessionState::requestBeatAtTime(
   const double beat, std::chrono::microseconds time, const double quantum)
 {
+  const auto originalTime = time;
   if (mbRespectQuantum)
   {
     if (mbArrangementSyncEnabled)
@@ -336,7 +340,10 @@ inline void BasicLink<Clock>::SessionState::requestBeatAtTime(
         return;
       }
 
-      // Quantized start
+      // Quantized start — arrangement sync keeps the raw start time
+      // for broadcast so start-stop-only followers can do their own
+      // quantization. timeForArrangementIsPlaying() carries the quantized
+      // launch point.
       const auto sessionBeat =
         link::toPhaseEncodedBeats(mState.timeline, time, link::Beats{quantum});
       const auto quantizedBeat =
@@ -358,6 +365,8 @@ inline void BasicLink<Clock>::SessionState::requestBeatAtTime(
     }
   }
   forceBeatAtTime(beat, time, quantum);
+  mState.startStopState.time = time;
+  mState.startStopState.timestamp = originalTime;
 }
 
 inline void forceBeatAtTimeImpl(link::Timeline& timeline,
@@ -416,6 +425,12 @@ inline std::chrono::microseconds BasicLink<Clock>::SessionState::timeForIsPlayin
 }
 
 template <typename Clock>
+inline std::chrono::microseconds BasicLink<Clock>::SessionState::commandTime() const
+{
+  return mState.startStopState.timestamp;
+}
+
+template <typename Clock>
 inline std::chrono::microseconds BasicLink<
   Clock>::SessionState::timeForArrangementIsPlaying() const
 {
@@ -429,7 +444,27 @@ inline void BasicLink<Clock>::SessionState::requestBeatAtStartPlayingTime(
 {
   if (isPlaying())
   {
-    requestBeatAtTime(beat, mState.startStopState.time, quantum);
+    const auto originalTime = mState.startStopState.time;
+    if (mbRespectQuantum && !mbArrangementSyncEnabled)
+    {
+      // Quantize start to the next bar boundary (phase 0) so the
+      // public beat shared with other participants lands on a downbeat.
+      auto sessionBeat = link::Beats{beatAtTime(originalTime, quantum)};
+      auto quantizedBeat =
+        link::nextPhaseMatch(sessionBeat, link::Beats{INT64_C(0)}, link::Beats{quantum});
+      if (quantizedBeat == sessionBeat)
+      {
+        quantizedBeat = quantizedBeat + link::Beats{quantum};
+      }
+      const auto launchTime = timeAtBeat(quantizedBeat.floating(), quantum);
+      forceBeatAtTime(beat, launchTime, quantum);
+      mState.startStopState.time = launchTime;
+      mState.startStopState.timestamp = originalTime;
+    }
+    else
+    {
+      requestBeatAtTime(beat, originalTime, quantum);
+    }
   }
 }
 
