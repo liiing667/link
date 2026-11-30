@@ -76,7 +76,7 @@ TEST_CASE("ControllerClientState | ResolveDropsStaleArrangementAndAdjustsBeatOri
 
   const auto resolved = ccs.resolve(state);
   CHECK(!resolved.arrangementTimeline);
-  CHECK(resolved.timeline.beatOrigin == timelineBeatOrigin - atlBeatOrigin);
+  CHECK(resolved.timeline.beatOrigin == timelineBeatOrigin);
 }
 
 TEST_CASE("ControllerClientState | ResolvePassesThroughStateWithNoArrangement")

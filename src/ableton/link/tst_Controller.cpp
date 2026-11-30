@@ -441,12 +441,12 @@ TEST_CASE("Controller")
     controller.enableArrangementSync(false);
 
     CHECK(!controller.clientState().arrangementTimeline);
-    CHECK(beatOriginWhileEnabled - origin
+    CHECK(beatOriginWhileEnabled
           == controller.clientState().timeline.beatOrigin);
 
     controller.enableArrangementSync(true);
     CHECK(!controller.clientState().arrangementTimeline);
-    CHECK(beatOriginWhileEnabled - origin
+    CHECK(beatOriginWhileEnabled
           == controller.clientState().timeline.beatOrigin);
 
     const auto newOrigin = Beats{11.};
@@ -571,7 +571,7 @@ TEST_CASE("Controller")
     const auto foldedState = controller.clientState();
     REQUIRE(!foldedState.arrangementTimeline);
     const auto foldedOrigin = foldedState.timeline.beatOrigin;
-    REQUIRE(foldedOrigin == beatOriginBeforeDisable - arrangementOrigin);
+    REQUIRE(foldedOrigin == beatOriginBeforeDisable);
 
     controller.setClientState(IncomingClientState{
       std::optional<Timeline>{Timeline{Tempo{120.}, foldedOrigin, clock.micros()}},
@@ -609,7 +609,7 @@ TEST_CASE("Controller")
     const auto foldedState = controller.clientStateRtSafe();
     REQUIRE(!foldedState.arrangementTimeline);
     const auto foldedOrigin = foldedState.timeline.beatOrigin;
-    REQUIRE(foldedOrigin == beatOriginBeforeDisable - arrangementOrigin);
+    REQUIRE(foldedOrigin == beatOriginBeforeDisable);
 
     controller.setClientStateRtSafe(IncomingClientState{
       std::optional<Timeline>{Timeline{Tempo{120.}, foldedOrigin, clock.micros()}},

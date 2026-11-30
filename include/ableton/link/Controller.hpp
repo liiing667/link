@@ -502,6 +502,12 @@ protected:
 
   void handleTimelineFromSession(SessionId id, Timeline timeline)
   {
+    if (mArrangementSyncEnabled)
+    {
+      debug(mIo->log()) << "Arrangement sync enabled, ignoring peer timeline from session: " << id;
+      return;
+    }
+
     debug(mIo->log()) << "Received timeline with tempo: " << timeline.tempo.bpm()
                       << " for session: " << id;
     updateSessionTiming(mSessions.sawSessionTimeline(std::move(id), std::move(timeline)),
@@ -707,11 +713,6 @@ protected:
   {
     if (newClientState.arrangementTimeline)
     {
-      if (mClientState.isArrangementStale(clientState))
-      {
-        clientState.timeline.beatOrigin =
-          clientState.timeline.beatOrigin - clientState.arrangementTimeline->beatOrigin;
-      }
       mClientState.stampArrangement(clientState, *newClientState.arrangementTimeline);
     }
     else if (newClientState.timeline && mClientState.isArrangementStale(clientState))

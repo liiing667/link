@@ -144,8 +144,6 @@ struct ControllerClientState
                               state.arrangementGenerationStamp};
     if (result.arrangementTimeline && !isArrangementValid(result))
     {
-      result.timeline.beatOrigin =
-        result.timeline.beatOrigin - result.arrangementTimeline->beatOrigin;
       result.arrangementTimeline = std::nullopt;
     }
     return result;
