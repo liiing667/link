@@ -180,5 +180,73 @@ TEST_CASE("Phase")
   }
 }
 
+
+TEST_CASE("Phase | prevPhaseMatch")
+{
+  const auto zero = Beats{0.};
+  const auto one = Beats{1.};
+  const auto two = Beats{2.};
+  const auto three = Beats{3.};
+  const auto four = Beats{4.};
+
+  SECTION("prevPhaseMatch | result == x when quantum == 0")
+  {
+    CHECK(prevPhaseMatch(Beats{0.1}, one, zero) == Beats{0.1});
+    CHECK(prevPhaseMatch(Beats{2.3}, Beats{9.5}, zero) == Beats{2.3});
+    CHECK(prevPhaseMatch(Beats{-0.1}, Beats{-2.3}, zero) == Beats{-0.1});
+  }
+
+  SECTION("prevPhaseMatch | returns value <= x")
+  {
+    CHECK(prevPhaseMatch(one, Beats{0.1}, two) == Beats{0.1});
+    CHECK(prevPhaseMatch(two, one, three) == one);
+    CHECK(prevPhaseMatch(Beats{4.5}, Beats{0.3}, two) == Beats{4.3});
+    CHECK(prevPhaseMatch(Beats{9.5}, Beats{2.3}, four) == Beats{6.3});
+  }
+
+  SECTION("prevPhaseMatch | some example cases")
+  {
+    CHECK(prevPhaseMatch(Beats{2.3}, Beats{-0.1}, two) == Beats{1.9});
+    CHECK(prevPhaseMatch(Beats{-7.5}, Beats{0.1}, two) == Beats{-7.9});
+    CHECK(prevPhaseMatch(Beats{0.1}, Beats{-2.3}, Beats{9.5}) == Beats{-2.3});
+  }
+}
+
+TEST_CASE("Phase | quantum switch beat7.5 4to3")
+{
+  const auto q4 = Beats{4.};
+  const auto q3 = Beats{3.};
+  const auto b75 = Beats{7.5};
+
+  // At the same time point, first with quantum=4, then quantum=3
+  CHECK(phase(b75, q4) == Beats{3.5});
+  CHECK(phase(b75, q3) == Beats{1.5});
+
+  // Nearest quantization point near current beat after quantum change
+  // With quantum=4: nearest match to 7.5 that has phase matching itself is 7.5
+  CHECK(closestPhaseMatch(b75, b75, q4) == b75);
+  // With quantum=3: nearest match to 7.5 that has phase matching itself is 7.5
+  CHECK(closestPhaseMatch(b75, b75, q3) == b75);
+
+  // nextPhaseMatch should also stay at the current beat (no drift)
+  CHECK(nextPhaseMatch(b75, b75, q4) == b75);
+  CHECK(nextPhaseMatch(b75, b75, q3) == b75);
+
+  // prevPhaseMatch symmetry
+  CHECK(prevPhaseMatch(b75, b75, q4) == b75);
+  CHECK(prevPhaseMatch(b75, b75, q3) == b75);
+
+  // Negative beat: phase must stay in [0, quantum)
+  auto nb75 = Beats{-7.5};
+  CHECK(phase(nb75, q4) == Beats{0.5});
+  CHECK(phase(nb75, q3) == Beats{1.5});
+
+  // Negative beat with nextPhaseMatch / prevPhaseMatch
+  CHECK(nextPhaseMatch(nb75, Beats{0.}, q4) == Beats{-4.});
+  CHECK(nextPhaseMatch(nb75, Beats{0.}, q3) == Beats{-6.});
+  CHECK(prevPhaseMatch(nb75, Beats{0.}, q4) == Beats{-8.});
+  CHECK(prevPhaseMatch(nb75, Beats{0.}, q3) == Beats{-9.});
+}
+
 } // namespace link
 } // namespace ableton

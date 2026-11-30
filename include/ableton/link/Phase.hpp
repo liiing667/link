@@ -59,12 +59,30 @@ inline Beats nextPhaseMatch(const Beats x, const Beats target, const Beats quant
   return x + phaseDiff;
 }
 
+// Return the greatest value less than x that matches the phase of
+// target with respect to the given quantum. If the given quantum
+// is 0, x is returned.
+inline Beats prevPhaseMatch(const Beats x, const Beats target, const Beats quantum)
+{
+  if (quantum == Beats{INT64_C(0)})
+  {
+    return x;
+  }
+  const auto desiredPhase = phase(target, quantum);
+  const auto xPhase = phase(x, quantum);
+  const auto phaseDiff = (xPhase - desiredPhase + quantum) % quantum;
+  return x - phaseDiff;
+}
+
 // Return the closest value to x that matches the phase of the target
 // with respect to the given quantum. The result deviates from x by at
-// most quantum/2, but may be less than x.
+// most quantum/2, but may be less than x. When the next and previous
+// matches are equidistant, the previous match is preferred.
 inline Beats closestPhaseMatch(const Beats x, const Beats target, const Beats quantum)
 {
-  return nextPhaseMatch(x - Beats{0.5 * quantum.floating()}, target, quantum);
+  const auto prev = prevPhaseMatch(x, target, quantum);
+  const auto next = nextPhaseMatch(x, target, quantum);
+  return (next - x < x - prev) ? next : prev;
 }
 
 // Interprets the given timeline as encoding a quantum boundary at its
