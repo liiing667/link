@@ -47,18 +47,26 @@ inline Timeline updateClientTimelineFromSession(const Timeline curClient,
                                                 const std::chrono::microseconds atTime,
                                                 const GhostXForm xform)
 {
-  // An intermediate timeline representing the continuation of the
-  // existing client timeline with the tempo from the session timeline.
   const auto tempTl = Timeline{session.tempo, curClient.toBeats(atTime), atTime};
-  // The host time corresponding to beat 0 on the session
-  // timeline. Beat 0 on the session timeline is important because it
-  // serves as the origin of the quantization grid for all participants.
   const auto hostBeatZero = xform.ghostToHost(session.fromBeats(Beats{INT64_C(0)}));
-  // The new client timeline becomes the result of sliding the
-  // intermediate timeline back so that it's anchor corresponds to
-  // beat zero on the session timeline. The result preserves the
-  // magnitude of beats on the client timeline while encoding the
-  // quantization reference point in the time and beatOrigins.
+
+  if (session.tempo != curClient.tempo)
+  {
+    // Tempo changed: preserve beatOrigin so that phase-encoded beats
+    // (toPhaseEncodedBeats) do not jump at the tempo-change instant.
+    // This mirrors what the public API SessionState::setTempo does:
+    // keep the beat magnitude at the anchor point and shift the time
+    // origin accordingly, keeping the quantization reference on the
+    // same beat-group boundary.
+    return {session.tempo,
+            curClient.beatOrigin,
+            atTime
+              - session.tempo.beatsToMicros(
+                curClient.toBeats(atTime) - curClient.beatOrigin)};
+  }
+
+  // Tempo unchanged: (re-)anchor the client-timeline origin to the
+  // session beat-zero so the quantization grid stays aligned.
   return {tempTl.tempo, tempTl.toBeats(hostBeatZero), hostBeatZero};
 }
 
